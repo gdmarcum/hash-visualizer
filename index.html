@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Linear Probing vs Double Hashing</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    /* Design tokens */
+    :root {
+      --bg:        #1c1f23;
+      --surface:   #24272c;
+      --surface-2: #2a2d32;
+      --border:    #32363d;
+      --border-md: #3d4149;
+      --ink:       #e8eaed;
+      --ink-2:     #9aa0aa;
+      --ink-3:     #555c66;
+      --a:         #4d90f0;  /* Linear Probing */
+      --a-light:   #1a2540;
+      --a-mid:     #2a3f6a;
+      --b:         #f0714d;  /* Double Hashing  */
+      --b-light:   #301a14;
+      --b-mid:     #5a2a1e;
+      --green:     #22c55e;
+      --radius-sm: 8px;
+      --radius:    14px;
+      --shadow-sm: 0 1px 3px rgba(0,0,0,0.3), 0 1px 2px rgba(0,0,0,0.2);
+      --shadow:    0 4px 16px rgba(0,0,0,0.4);
+      --font:      'Sora', sans-serif;
+      --mono:      'JetBrains Mono', monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 14px; }
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--ink);
+      min-height: 100vh;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Page shell - caps width and stacks sections */
+    .page {
+      width: 100%;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 28px 24px 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    /* Header */
+    .header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    .header-title { display: flex; flex-direction: column; gap: 4px; }
+    .breadcrumb { font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+    h1 { font-size: 21px; font-weight: 700; color: var(--ink); letter-spacing: -0.02em; }
+    .header-badges { display: flex; gap: 8px; flex-wrap: wrap; }
+    .badge { display: flex; align-items: center; gap: 7px; padding: 6px 13px; border-radius: 100px; font-size: 12px; font-weight: 500; border: 1.5px solid transparent; white-space: nowrap; }
+    .badge-a { background: var(--a-light); border-color: var(--a-mid); color: var(--a); }
+    .badge-b { background: var(--b-light); border-color: var(--b-mid); color: var(--b); }
+    .badge-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .badge-a .badge-dot { background: var(--a); }
+    .badge-b .badge-dot { background: var(--b); }
+
+    /*
+     * Two-column grid.
+     * align-items: stretch makes both columns the same height.
+     * The sidebar content sets the row height; the chart panel fills it.
+     */
+    .grid { display: grid; grid-template-columns: 250px 1fr; gap: 18px; align-items: stretch; width: 100%; }
+
+    /* Shared card base */
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm); }
+    .card-header { padding: 13px 17px 11px; border-bottom: 1px solid var(--border); }
+    .card-title { font-size: 10px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
+
+    /* Sidebar stacks its children vertically */
+    .sidebar { display: flex; flex-direction: column; gap: 13px; }
+
+    /* Algorithm summary cards */
+    .algo-card { border-radius: var(--radius); border: 1.5px solid var(--border); overflow: hidden; background: var(--surface); box-shadow: var(--shadow-sm); transition: box-shadow 0.2s; }
+    .algo-card:hover { box-shadow: var(--shadow); }
+    .algo-card-top { padding: 13px 15px 11px; }
+    .algo-tag { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 7px; }
+    .algo-tag-dot { width: 6px; height: 6px; border-radius: 50%; }
+    .algo-tag-a { color: var(--a); } .algo-tag-a .algo-tag-dot { background: var(--a); }
+    .algo-tag-b { color: var(--b); } .algo-tag-b .algo-tag-dot { background: var(--b); }
+    .algo-name-label { font-size: 13px; font-weight: 600; color: var(--ink); margin-bottom: 6px; }
+    .bigo-display { font-family: var(--mono); font-size: 15px; font-weight: 500; line-height: 1; margin-bottom: 11px; }
+    .bigo-display.a { color: var(--a); } .bigo-display.b { color: var(--b); }
+
+    /* Best / Avg / Worst row */
+    .cases-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--border); border-top: 1px solid var(--border); }
+    .case-cell { background: var(--surface-2); padding: 7px 9px; display: flex; flex-direction: column; gap: 2px; }
+    .case-label { font-size: 9px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
+    .case-val { font-family: var(--mono); font-size: 11px; color: var(--ink-2); }
+
+    /* Controls card */
+    .controls-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm); overflow: hidden; }
+    .controls-body { padding: 13px 15px; display: flex; flex-direction: column; gap: 11px; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field-label { font-size: 11px; font-weight: 600; color: var(--ink-2); }
+    .field-hint { font-size: 10px; color: var(--ink-3); line-height: 1.4; }
+    .field-input { width: 100%; padding: 7px 11px; border: 1.5px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); font-family: var(--font); font-size: 13px; color: var(--ink); outline: none; appearance: none; transition: border-color 0.15s; }
+    .field-input:focus { border-color: var(--a); background: var(--surface); }
+    .field-input option { background: var(--surface-2); }
+    input[type=number].field-input { -moz-appearance: textfield; }
+    input[type=number].field-input::-webkit-inner-spin-button,
+    input[type=number].field-input::-webkit-outer-spin-button { opacity: 1; }
+    .btn-run { width: 100%; padding: 10px 16px; background: var(--a); color: #fff; border: none; border-radius: var(--radius-sm); font-family: var(--font); font-size: 13px; font-weight: 600; cursor: pointer; transition: opacity 0.15s, transform 0.1s; }
+    .btn-run:hover { opacity: 0.85; } .btn-run:active { transform: scale(0.98); }
+    .btn-run:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* Reference stats table */
+    .stat-table { width: 100%; border-collapse: collapse; }
+    .stat-table thead th { font-size: 9px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); padding: 0 4px 6px; text-align: right; }
+    .stat-table thead th:first-child { text-align: left; }
+    .stat-table tbody tr { border-top: 1px solid var(--border); }
+    .stat-table tbody td { padding: 6px 4px; font-size: 12px; font-family: var(--mono); text-align: right; color: var(--ink-2); }
+    .stat-table tbody td:first-child { text-align: left; color: var(--ink-3); font-family: var(--font); font-size: 11px; }
+    .val-a { color: var(--a) !important; font-weight: 500; }
+    .val-b { color: var(--b) !important; font-weight: 500; }
+
+    /*
+     * Right panel.
+     * height: 100% fills the grid row height driven by the sidebar.
+     * chart-card grows (flex: 1) to fill space the tabs/strip don't use.
+     */
+    .panel { display: flex; flex-direction: column; gap: 13px; height: 100%; }
+
+    .tabs-bar { display: flex; align-items: center; flex-shrink: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 5px; gap: 2px; box-shadow: var(--shadow-sm); }
+    .tab { flex: 1; max-width: 140px; padding: 7px 12px; border-radius: calc(var(--radius) - 4px); font-size: 12px; font-weight: 500; color: var(--ink-3); cursor: pointer; text-align: center; transition: background 0.15s, color 0.15s; user-select: none; }
+    .tab:hover { color: var(--ink-2); background: var(--bg); }
+    .tab.active { background: var(--border-md); color: var(--ink); }
+    .tab-spacer { flex: 1; }
+    .status-chip { display: flex; align-items: center; gap: 6px; padding: 5px 10px; font-size: 11px; font-weight: 500; color: var(--ink-3); }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--border-md); transition: background 0.3s; }
+    .status-dot.running { background: #f59e0b; animation: blink 0.8s ease-in-out infinite; }
+    .status-dot.ready { background: var(--green); animation: glow 2.4s ease-in-out infinite; }
+    @keyframes blink { 0%,100%{ box-shadow: 0 0 0 3px rgba(245,158,11,0.2); } 50%{ box-shadow: 0 0 0 5px rgba(245,158,11,0.06); } }
+    @keyframes glow  { 0%,100%{ box-shadow: 0 0 0 3px rgba(34,197,94,0.2);  } 50%{ box-shadow: 0 0 0 5px rgba(34,197,94,0.06);  } }
+
+    /*
+     * Chart card grows to fill remaining panel height.
+     * chart-inner is position:relative so the canvas can be absolute inside it.
+     */
+    .chart-card { flex: 1; min-height: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm); overflow: hidden; display: flex; flex-direction: column; }
+    .chart-inner { flex: 1; min-height: 0; position: relative; }
+    #main-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+
+    /* Metrics strip sits below the chart, fixed height */
+    .metrics-strip { display: grid; grid-template-columns: repeat(4, 1fr); flex-shrink: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm); overflow: hidden; }
+    .metric-cell { padding: 12px 15px; display: flex; flex-direction: column; gap: 3px; border-right: 1px solid var(--border); }
+    .metric-cell:last-child { border-right: none; }
+    .metric-label { font-size: 9px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+    .metric-value { font-family: var(--mono); font-size: 15px; font-weight: 500; color: var(--ink); line-height: 1.2; }
+    .metric-value.a { color: var(--a); } .metric-value.b { color: var(--b); }
+    .metric-sub { font-size: 10px; color: var(--ink-3); margin-top: 1px; }
+
+    /* Algorithm breakdown section */
+    .summary-section { display: flex; flex-direction: column; gap: 13px; }
+    .summary-heading { font-size: 10px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
+    .summary-grid { display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 15px; }
+    .summary-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 19px 21px; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 10px; }
+    .summary-card-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; color: var(--ink); }
+    .summary-card-title .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .summary-card p { font-size: 12px; line-height: 1.7; color: var(--ink-2); }
+    .formula-box { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 9px 13px; font-family: var(--mono); font-size: 12px; color: var(--ink-2); }
+    .formula-box .var-a { color: var(--a); } .formula-box .var-b { color: var(--b); }
+    .diff-list { display: flex; flex-direction: column; gap: 9px; }
+    .diff-item { display: flex; gap: 9px; font-size: 12px; line-height: 1.65; color: var(--ink-2); }
+    .diff-item::before { content: '→'; color: var(--ink-3); flex-shrink: 0; margin-top: 2px; }
+
+    /* Footer */
+    .footer { display: flex; justify-content: space-between; align-items: center; }
+    .footer span { font-size: 11px; color: var(--ink-3); }
+
+    @keyframes slideUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    .header          { animation: slideUp 0.35s ease both; }
+    .sidebar         { animation: slideUp 0.35s 0.06s ease both; }
+    .panel           { animation: slideUp 0.35s 0.10s ease both; }
+    .summary-section { animation: slideUp 0.35s 0.16s ease both; }
+  </style>
+</head>
+<body>
+<div class="page">
+
+  <!-- Header -->
+  <header class="header">
+    <div class="header-title">
+      <span class="breadcrumb">Hash Tables - Open Addressing</span>
+      <h1>Linear Probing vs Double Hashing</h1>
+    </div>
+    <div class="header-badges">
+      <div class="badge badge-a"><span class="badge-dot"></span>Linear Probing</div>
+      <div class="badge badge-b"><span class="badge-dot"></span>Double Hashing</div>
+    </div>
+  </header>
+
+  <!-- Main grid: sidebar + chart -->
+  <div class="grid">
+
+    <!-- Left column -->
+    <div class="sidebar">
+
+      <div class="algo-card">
+        <div class="algo-card-top">
+          <div class="algo-tag algo-tag-a"><span class="algo-tag-dot"></span>Algorithm A</div>
+          <div class="algo-name-label">Linear Probing</div>
+          <!-- Expected steps to insert at fill level α (unsuccessful search formula) -->
+          <div class="bigo-display a">½ · (1 + 1/(1−α)²)</div>
+        </div>
+        <div class="cases-row">
+          <div class="case-cell"><span class="case-label">Best</span><span class="case-val">O(1)</span></div>
+          <div class="case-cell"><span class="case-label">Avg</span><span class="case-val">O(1/(1−α))</span></div>
+          <div class="case-cell"><span class="case-label">Worst</span><span class="case-val">O(n)</span></div>
+        </div>
+      </div>
+
+      <div class="algo-card">
+        <div class="algo-card-top">
+          <div class="algo-tag algo-tag-b"><span class="algo-tag-dot"></span>Algorithm B</div>
+          <div class="algo-name-label">Double Hashing</div>
+          <div class="bigo-display b">1 / (1 − α)</div>
+        </div>
+        <div class="cases-row">
+          <div class="case-cell"><span class="case-label">Best</span><span class="case-val">O(1)</span></div>
+          <div class="case-cell"><span class="case-label">Avg</span><span class="case-val">O(1/(1−α))</span></div>
+          <div class="case-cell"><span class="case-label">Worst</span><span class="case-val">O(n)</span></div>
+        </div>
+      </div>
+
+      <div class="controls-card">
+        <div class="card-header"><span class="card-title">Simulation Controls</span></div>
+        <div class="controls-body">
+
+          <div class="field">
+            <label class="field-label" for="table-size-input">Hash Table Size</label>
+            <span class="field-hint">Number of slots in the simulated table. Larger = smoother curves (law of large numbers). Will snap to the nearest prime - double hashing requires a prime table size to work correctly. Try 1 000 for a quick preview or 20 000 for a clean curve.</span>
+            <input type="number" id="table-size-input" class="field-input" min="100" max="100000" step="100" value="5003" />
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="view-select">Chart View</label>
+            <span class="field-hint">"Steps vs Fill" shows the core comparison. "Speed Ratio" shows how many times more steps Linear needs relative to Double at each fill level. "Run Time" shows real measured execution time.</span>
+            <select class="field-input" id="view-select" onchange="switchView(this.value)">
+              <option value="probes">Steps to Insert vs Fill Level</option>
+              <option value="ratio">Speed Ratio - Linear ÷ Double</option>
+              <option value="runtime">Measured Run Time (ms) vs Table Size</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="scale-select">Y-Axis Scale</label>
+            <span class="field-hint">Linear shows the true size of the gap between algorithms. Log compresses large values - useful when Linear spikes near 100% fill and dwarfs the Double line.</span>
+            <select class="field-input" id="scale-select" onchange="switchScale(this.value)">
+              <option value="linear">Linear - true scale</option>
+              <option value="log">Logarithmic - compressed scale</option>
+            </select>
+          </div>
+
+          <button class="btn-run" id="run-btn" onclick="doRun()">Run Simulation</button>
+        </div>
+      </div>
+
+      <!-- Simulated step counts at common fill levels -->
+      <div class="card">
+        <div class="card-header"><span class="card-title">Avg Steps at Fill Level (α)</span></div>
+        <div style="padding: 7px 15px 12px;">
+          <table class="stat-table">
+            <thead>
+              <tr>
+                <th style="text-align:left;">Fill</th>
+                <th style="color:var(--a);">Linear</th>
+                <th style="color:var(--b);">Double</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>50%</td><td class="val-a" id="st-a-50">—</td><td class="val-b" id="st-b-50">—</td></tr>
+              <tr><td>70%</td><td class="val-a" id="st-a-70">—</td><td class="val-b" id="st-b-70">—</td></tr>
+              <tr><td>80%</td><td class="val-a" id="st-a-80">—</td><td class="val-b" id="st-b-80">—</td></tr>
+              <tr><td>90%</td><td class="val-a" id="st-a-90">—</td><td class="val-b" id="st-b-90">—</td></tr>
+              <tr>
+                <td style="font-weight:600;color:var(--ink-2);">Winner</td>
+                <td colspan="2" id="st-winner" style="text-align:right;font-family:var(--font);font-size:11px;color:var(--b);">—</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div><!-- /sidebar -->
+
+    <!-- Right column: chart panel -->
+    <div class="panel">
+
+      <div class="tabs-bar">
+        <div class="tab active" onclick="switchTab(this,'probes')">Steps vs Fill</div>
+        <div class="tab" onclick="switchTab(this,'ratio')">Speed Ratio</div>
+        <div class="tab" onclick="switchTab(this,'runtime')">Run Time</div>
+        <div class="tab-spacer"></div>
+        <div class="status-chip">
+          <span class="status-dot" id="status-dot"></span>
+          <span id="status-text">Starting…</span>
+        </div>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-inner">
+          <canvas id="main-canvas"></canvas>
+        </div>
+      </div>
+
+      <div class="metrics-strip">
+        <div class="metric-cell">
+          <span class="metric-label">Linear Formula</span>
+          <span class="metric-value a" style="font-size:12px;">½(1 + 1/(1−α)²)</span>
+          <span class="metric-sub">Steps per insert</span>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">Double Formula</span>
+          <span class="metric-value b" style="font-size:12px;">1 / (1 − α)</span>
+          <span class="metric-sub">Steps per insert</span>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">Slowdown at 90% Full</span>
+          <span class="metric-value" id="strip-ratio">—</span>
+          <span class="metric-sub">Linear ÷ Double steps</span>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">Gap Opens At</span>
+          <span class="metric-value" id="strip-crossover">—</span>
+          <span class="metric-sub">Fill level where Linear falls behind</span>
+        </div>
+      </div>
+
+    </div><!-- /panel -->
+
+  </div><!-- /grid -->
+
+  <!-- Algorithm breakdown -->
+  <section class="summary-section">
+    <p class="summary-heading">How Each Algorithm Works &amp; Why One Wins</p>
+    <div class="summary-grid">
+
+      <div class="summary-card">
+        <div class="summary-card-title">
+          <span class="dot" style="background:var(--a)"></span>Linear Probing
+        </div>
+        <p>When two keys map to the same slot, linear probing simply checks the next slot, then the next, until it finds an empty one. This keeps memory access sequential, which is fast - CPUs are optimized to read adjacent memory locations in one cache fetch.</p>
+        <p>The problem is <strong style="color:var(--a)">primary clustering</strong>: occupied slots build into long consecutive runs. Once a run forms, any key hashing anywhere inside it extends it further - clusters grow faster as the table fills, compounding the problem.</p>
+        <div class="formula-box">
+          <span class="var-a">slot(key, try)</span> = (h(key) + try) mod tableSize
+        </div>
+      </div>
+
+      <div class="summary-card">
+        <div class="summary-card-title">
+          <span class="dot" style="background:var(--b)"></span>Double Hashing
+        </div>
+        <p>Double hashing also steps through a sequence of slots on collision, but the step size is computed from a second hash function that differs per key. Two keys landing on the same slot will immediately diverge onto separate probe sequences.</p>
+        <p>This eliminates clustering entirely. The probe sequence looks essentially random, so the table stays evenly distributed even at high fill - at the cost of less predictable memory access patterns compared to linear.</p>
+        <div class="formula-box">
+          <span class="var-b">slot(key, try)</span> = (h₁(key) + try · h₂(key)) mod tableSize
+        </div>
+      </div>
+
+      <div class="summary-card">
+        <div class="summary-card-title">Why the Gap Grows</div>
+        <div class="diff-list">
+          <div class="diff-item">
+            <span><strong style="color:var(--ink)">Clusters compound.</strong> A run of length L attracts new keys from L consecutive hash slots - not just one. Growth is proportional to L², which is why the Linear formula has a squared term. Double hashing has no such feedback; it degrades as a clean 1/(1−α).</span>
+          </div>
+          <div class="diff-item">
+            <span><strong style="color:var(--ink)">Same complexity class, very different constants.</strong> Both are technically O(1) average - but the hidden constant in Linear grows polynomially with fill level, while Double's grows linearly. At 90% full, Linear typically needs 5–6× more steps in practice.</span>
+          </div>
+          <div class="diff-item">
+            <span><strong style="color:var(--ink)">Low-fill crossover.</strong> Below ~50–60% full, Linear's cache advantage can make it faster in wall-clock time despite more steps. The graph shows this - the two lines are close on the left and split sharply as fill increases.</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <footer class="footer">
+    <span>Hash Table Probing - Performance Visualizer</span>
+    <span id="footer-date">—</span>
+  </footer>
+
+</div><!-- /page -->
+
+<script>
+/* ── Primes ────────────────────────────────────────────────────────── */
+
+// Double hashing requires the table size to be prime so that every step
+// size h2 is automatically coprime with the table - guaranteeing the probe
+// sequence visits every slot before repeating. A composite table size can
+// cause h2 to cycle through only a fraction of slots, making double hashing
+// artificially expensive or even unable to find empty slots.
+
+function isPrime(n) {
+  if (n < 2) return false;
+  if (n < 4) return true;
+  if (n % 2 === 0 || n % 3 === 0) return false;
+  for (let i = 5; i * i <= n; i += 6)
+    if (n % i === 0 || n % (i + 2) === 0) return false;
+  return true;
+}
+
+// Returns the smallest prime >= n.
+function nextPrime(n) {
+  let c = Math.max(2, n);
+  if (c % 2 === 0) c++;
+  while (!isPrime(c)) c += 2;
+  return c;
+}
+
+/* ── Simulation ────────────────────────────────────────────────────── */
+
+// Fill levels 2.5% → 97.5%
+const FILL_LEVELS = [];
+for (let f = 0.025; f <= 0.975; f = Math.round((f + 0.025) * 1000) / 1000) FILL_LEVELS.push(f);
+
+const RT_SIZES = [101, 251, 503, 1009, 2003, 5003, 10007, 20011];
+const RT_FILL  = 0.80;
+
+function h1(key, cap) { return ((Math.abs(key) * 2654435769) >>> 0) % cap; }
+function h2(key, cap) { return 1 + (Math.abs(key) % (cap - 1)); }
+
+function randKeys(n) {
+  return Array.from({ length: n }, () => (Math.random() * 2_000_000_000 | 0) + 1);
+}
+
+/*
+ * Insert one key into `table`, returning the number of slot checks needed.
+ * Uses linear probing if isLinear, double hashing otherwise.
+ * cap must be prime for double hashing to be correct (see isPrime above).
+ */
+function insertKey(table, key, isLinear, cap) {
+  const a = h1(key, cap), b = h2(key, cap);
+  for (let i = 0; i < cap; i++) {
+    const idx = isLinear ? (a + i) % cap : (a + i * b) % cap;
+    if (table[idx] < 0) { table[idx] = 1; return i + 1; }
+  }
+  return cap; // table full - should not happen with fill < 100%
+}
+
+/*
+ * Fill a table of `cap` slots incrementally from empty to ~97.5% full.
+ * At each fill-level checkpoint we measure the average step count of the
+ * last WINDOW insertions - the "marginal cost" near that fill level.
+ * This matches the theoretical formulas (cost of one insert into a table
+ * that is already α full), unlike a cumulative average which gets dragged
+ * down by cheap early insertions.
+ */
+function measureAllFills(isLinear, cap) {
+  const WINDOW  = Math.max(15, cap * 0.015 | 0); // ~1.5% of table, min 15
+  const table   = new Int32Array(cap).fill(-1);
+  const allKeys = randKeys(cap);
+  const result  = new Array(FILL_LEVELS.length);
+  let ki = 0;
+
+  for (let fi = 0; fi < FILL_LEVELS.length; fi++) {
+    const target = Math.min(cap - 1, Math.floor(FILL_LEVELS[fi] * cap));
+    const wStart = Math.max(ki, target - WINDOW);
+
+    // Fast-insert keys before the measurement window (no step counting)
+    while (ki < wStart)
+      insertKey(table, allKeys[ki++], isLinear, cap);
+
+    // Measure insertions within the window near this fill checkpoint
+    let total = 0, count = 0;
+    while (ki < target) {
+      total += insertKey(table, allKeys[ki++], isLinear, cap);
+      count++;
+    }
+
+    result[fi] = count > 0 ? total / count : 1.0;
+  }
+
+  return result;
+}
+
+/*
+ * Run the full simulation for a given (prime) table size.
+ * Returns step data for both algorithms across all fill levels,
+ * plus wall-clock runtime data across several fixed table sizes.
+ */
+function runSim(tableSize) {
+  const linP = measureAllFills(true,  tableSize);
+  const dblP = measureAllFills(false, tableSize);
+
+  const linT = [], dblT = [];
+  for (const cap of RT_SIZES) {
+    const prime = nextPrime(cap);
+    const keys  = randKeys(prime * RT_FILL | 0);
+    let t0 = performance.now();
+    for (let r = 0; r < 4; r++) {
+      const t = new Int32Array(prime).fill(-1);
+      for (const k of keys) insertKey(t, k, true, prime);
+    }
+    linT.push((performance.now() - t0) / 4);
+    t0 = performance.now();
+    for (let r = 0; r < 4; r++) {
+      const t = new Int32Array(prime).fill(-1);
+      for (const k of keys) insertKey(t, k, false, prime);
+    }
+    dblT.push((performance.now() - t0) / 4);
+  }
+
+  return { fillLevels: FILL_LEVELS, linearSteps: linP, doubleSteps: dblP,
+           rtSizes: RT_SIZES, linearTimes: linT, doubleTimes: dblT };
+}
+
+/* ── State ─────────────────────────────────────────────────────────── */
+
+let simData      = null;
+let currentView  = 'probes';
+let currentScale = 'linear';
+let animProg     = 0;
+let animId       = null;
+let hoverRatio   = null;
+
+// Stored canvas CSS-pixel dimensions.
+// Only resizeCanvas() updates these - drawChart() reads them but never writes.
+// This prevents hover-triggered redraws from causing any layout change.
+let cvsW = 0, cvsH = 0;
+
+/* ── Canvas sizing (separate from drawing) ────────────────────────── */
+
+function resizeCanvas() {
+  const canvas = document.getElementById('main-canvas');
+  const cont   = canvas.parentElement;
+  const dpr    = window.devicePixelRatio || 1;
+  const W      = cont.clientWidth;
+  const H      = cont.clientHeight;
+  if (W === cvsW && H === cvsH) return; // no change, skip
+  cvsW = W; cvsH = H;
+  canvas.width  = W * dpr;
+  canvas.height = H * dpr;
+  // CSS size is already 100%/100% via stylesheet - no style update needed
+}
+
+/* ── Drawing ───────────────────────────────────────────────────────── */
+
+function drawChart() {
+  const canvas = document.getElementById('main-canvas');
+  if (!canvas || !simData) return;
+  resizeCanvas(); // no-op if nothing changed
+
+  const dpr = window.devicePixelRatio || 1;
+  const W   = cvsW, H = cvsH;
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); // reset + apply HiDPI scale
+  ctx.clearRect(0, 0, W, H);
+
+  const PAD = { top: 26, right: 30, bottom: 48, left: 56 };
+  const cW  = W - PAD.left - PAD.right;
+  const cH  = H - PAD.top  - PAD.bottom;
+
+  // Choose data and labels based on current view
+  let xData, yA, yB, xLabel, yLabel, xFmt, isRatio = false;
+  if (currentView === 'probes') {
+    xData = simData.fillLevels; yA = simData.linearSteps; yB = simData.doubleSteps;
+    xLabel = 'Fill Level (α)'; yLabel = 'Avg Steps to Insert'; xFmt = v => v.toFixed(2);
+  } else if (currentView === 'ratio') {
+    xData = simData.fillLevels;
+    yA = simData.linearSteps.map((v, i) => v / simData.doubleSteps[i]);
+    yB = simData.fillLevels.map(() => 1);
+    xLabel = 'Fill Level (α)'; yLabel = 'Speed Ratio (Linear ÷ Double)'; xFmt = v => v.toFixed(2);
+    isRatio = true;
+  } else {
+    xData = simData.rtSizes; yA = simData.linearTimes; yB = simData.doubleTimes;
+    xLabel = 'Table Size'; yLabel = 'Time (ms)'; xFmt = v => v >= 1000 ? (v/1000).toFixed(0)+'k' : String(v);
+  }
+
+  const allY = [...yA, ...(isRatio ? [] : yB)].filter(isFinite);
+  let yMin = 0, yMax = Math.max(...allY) * 1.15;
+  if (isRatio) { yMin = 0.8; yMax = Math.max(yMax, 1.3); }
+  if (yMax < 2) yMax = 2;
+
+  const toX = i => PAD.left + (i / (xData.length - 1)) * cW;
+  const toY = v => {
+    if (currentScale === 'log') {
+      const lo = Math.log10(Math.max(0.01, yMin || 0.01));
+      const hi = Math.log10(Math.max(0.01, yMax));
+      return PAD.top + cH - ((Math.log10(Math.max(0.01, v)) - lo) / (hi - lo)) * cH;
+    }
+    return PAD.top + cH - ((v - yMin) / (yMax - yMin)) * cH;
+  };
+
+  // Horizontal grid lines + Y labels
+  for (let i = 0; i <= 5; i++) {
+    const v  = yMin + (yMax - yMin) * (i / 5);
+    const py = toY(v);
+    ctx.setLineDash([4, 4]); ctx.strokeStyle = '#32363d'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(PAD.left, py); ctx.lineTo(W - PAD.right, py); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#555c66'; ctx.font = `11px 'JetBrains Mono', monospace`; ctx.textAlign = 'right';
+    ctx.fillText(v < 10 ? v.toFixed(1) : v.toFixed(0), PAD.left - 5, py + 4);
+  }
+
+  // Vertical grid lines + X labels
+  const xStep = Math.max(1, Math.ceil(xData.length / 9));
+  for (let i = 0; i < xData.length; i += xStep) {
+    const px = toX(i);
+    ctx.setLineDash([4, 4]); ctx.strokeStyle = '#32363d'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(px, PAD.top); ctx.lineTo(px, H - PAD.bottom); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#555c66'; ctx.font = `11px 'JetBrains Mono', monospace`; ctx.textAlign = 'center';
+    ctx.fillText(xFmt(xData[i]), px, H - PAD.bottom + 16);
+  }
+
+  // Axis lines
+  ctx.strokeStyle = '#3d4149'; ctx.lineWidth = 1.5; ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(PAD.left, PAD.top); ctx.lineTo(PAD.left, H - PAD.bottom);
+  ctx.lineTo(W - PAD.right, H - PAD.bottom); ctx.stroke();
+
+  // Axis labels
+  ctx.fillStyle = '#9aa0aa'; ctx.font = `11px 'Sora', sans-serif`; ctx.textAlign = 'center';
+  ctx.fillText(xLabel, PAD.left + cW / 2, H - 7);
+  ctx.save(); ctx.translate(11, PAD.top + cH / 2); ctx.rotate(-Math.PI / 2);
+  ctx.fillText(yLabel, 0, 0); ctx.restore();
+
+  // "1×" baseline for ratio view
+  if (isRatio) {
+    const py1 = toY(1);
+    ctx.setLineDash([6, 4]); ctx.strokeStyle = '#555c66'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(PAD.left, py1); ctx.lineTo(W - PAD.right, py1); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#555c66'; ctx.font = `10px 'JetBrains Mono', monospace`; ctx.textAlign = 'right';
+    ctx.fillText('1×', PAD.left - 5, py1 + 3);
+  }
+
+  // Animate by slicing to `maxPts` data points
+  const maxPts = Math.max(2, Math.floor(animProg * xData.length));
+
+  // Smooth bezier line + translucent fill
+  function drawLine(yData, stroke, fill) {
+    const pts = xData.slice(0, maxPts).map((_, i) => ({ x: toX(i), y: toY(yData[i]) }));
+    if (pts.length < 2) return;
+    ctx.setLineDash([]); ctx.strokeStyle = stroke; ctx.lineWidth = 2.5; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) {
+      const mx = (pts[i-1].x + pts[i].x) / 2;
+      ctx.bezierCurveTo(mx, pts[i-1].y, mx, pts[i].y, pts[i].x, pts[i].y);
+    }
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, toY(yMin)); ctx.lineTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) {
+      const mx = (pts[i-1].x + pts[i].x) / 2;
+      ctx.bezierCurveTo(mx, pts[i-1].y, mx, pts[i].y, pts[i].x, pts[i].y);
+    }
+    ctx.lineTo(pts[pts.length-1].x, toY(yMin)); ctx.closePath();
+    ctx.fillStyle = fill; ctx.fill();
+  }
+
+  if (!isRatio) drawLine(yB, '#f0714d', 'rgba(240,113,77,0.07)');
+  drawLine(yA, '#4d90f0', 'rgba(77,144,240,0.08)');
+
+  // Hover: crosshair + dots + tooltip
+  if (hoverRatio !== null) {
+    const ci = Math.min(xData.length - 1, Math.max(0, Math.round(hoverRatio * (xData.length - 1))));
+    const px = toX(ci);
+    if (ci < maxPts) {
+      ctx.setLineDash([4, 3]); ctx.strokeStyle = '#555c66'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(px, PAD.top); ctx.lineTo(px, H - PAD.bottom); ctx.stroke();
+      ctx.setLineDash([]);
+
+      const dotSet = isRatio
+        ? [{ y: toY(yA[ci]), c: '#4d90f0' }]
+        : [{ y: toY(yB[ci]), c: '#f0714d' }, { y: toY(yA[ci]), c: '#4d90f0' }];
+      for (const { y, c } of dotSet) {
+        ctx.beginPath(); ctx.arc(px, y, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = c; ctx.fill();
+        ctx.strokeStyle = '#24272c'; ctx.lineWidth = 2; ctx.stroke();
+      }
+
+      const lines = [
+        { t: xFmt(xData[ci]),                                     c: '#9aa0aa' },
+        { t: (isRatio ? 'Ratio: ' : 'Linear: ') + yA[ci].toFixed(2), c: '#4d90f0' },
+        ...(isRatio ? [] : [{ t: 'Double: ' + yB[ci].toFixed(2), c: '#f0714d' }])
+      ];
+      const bW = 125, bH = 13 + lines.length * 17, bp = 9;
+      let bx = px + 11, by = PAD.top + 7;
+      if (bx + bW > W - PAD.right) bx = px - bW - 11;
+      roundRect(ctx, bx, by, bW, bH, 6);
+      ctx.fillStyle = '#1c1f23'; ctx.fill();
+      ctx.strokeStyle = '#3d4149'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.font = `11px 'JetBrains Mono', monospace`; ctx.textAlign = 'left'; ctx.setLineDash([]);
+      lines.forEach(({ t, c }, i) => { ctx.fillStyle = c; ctx.fillText(t, bx + bp, by + 13 + i * 17); });
+    }
+  }
+
+  // Legend
+  const legendItems = isRatio
+    ? [{ c: '#4d90f0', l: 'Linear ÷ Double' }]
+    : [{ c: '#4d90f0', l: 'Linear Probing' }, { c: '#f0714d', l: 'Double Hashing' }];
+  let lx = PAD.left + 12, ly = PAD.top + 13;
+  ctx.font = `11px 'Sora', sans-serif`; ctx.textAlign = 'left';
+  for (const { c, l } of legendItems) {
+    ctx.fillStyle = c; ctx.fillRect(lx, ly - 6, 15, 3);
+    ctx.fillStyle = '#9aa0aa'; ctx.fillText(l, lx + 20, ly);
+    lx += ctx.measureText(l).width + 38;
+  }
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x+r,y); ctx.lineTo(x+w-r,y); ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+  ctx.lineTo(x+w,y+h-r); ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  ctx.lineTo(x+r,y+h); ctx.quadraticCurveTo(x,y+h,x,y+h-r);
+  ctx.lineTo(x,y+r); ctx.quadraticCurveTo(x,y,x+r,y); ctx.closePath();
+}
+
+/* ── Animation ─────────────────────────────────────────────────────── */
+
+function animate() {
+  animProg = Math.min(1, animProg + 0.04);
+  drawChart();
+  if (animProg < 1) animId = requestAnimationFrame(animate);
+  else animId = null;
+}
+
+function startAnim() {
+  if (animId) cancelAnimationFrame(animId);
+  animProg = 0; animate();
+}
+
+/* ── UI population ─────────────────────────────────────────────────── */
+
+function populateUI(d) {
+  const idxOf = f => d.fillLevels.findIndex(x => Math.abs(x - f) < 0.013);
+  const fmt   = v => v.toFixed(2);
+
+  for (const [fill, key] of [[0.50,'50'],[0.70,'70'],[0.80,'80'],[0.90,'90']]) {
+    const i = idxOf(fill);
+    if (i < 0) continue;
+    document.getElementById('st-a-' + key).textContent = fmt(d.linearSteps[i]);
+    document.getElementById('st-b-' + key).textContent = fmt(d.doubleSteps[i]);
+  }
+  document.getElementById('st-winner').textContent = 'Double Hashing';
+
+  const i90 = idxOf(0.90);
+  if (i90 >= 0)
+    document.getElementById('strip-ratio').textContent = (d.linearSteps[i90] / d.doubleSteps[i90]).toFixed(1) + '×';
+
+  let divergeAt = '—';
+  for (let i = 0; i < d.fillLevels.length; i++) {
+    if (d.linearSteps[i] / d.doubleSteps[i] > 1.10) {
+      divergeAt = Math.round(d.fillLevels[i] * 100) + '% full';
+      break;
+    }
+  }
+  document.getElementById('strip-crossover').textContent = divergeAt;
+}
+
+/* ── Controls ──────────────────────────────────────────────────────── */
+
+function doRun() {
+  const btn = document.getElementById('run-btn');
+  btn.disabled = true;
+  setStatus('running');
+  setTimeout(() => {
+    const raw       = parseInt(document.getElementById('table-size-input').value) || 5003;
+    const tableSize = nextPrime(Math.max(100, Math.min(100000, raw)));
+    // Write back the actual prime used so the user can see it
+    document.getElementById('table-size-input').value = tableSize;
+    simData = runSim(tableSize);
+    populateUI(simData);
+    setStatus('ready');
+    btn.disabled = false;
+    startAnim();
+  }, 20);
+}
+
+function switchTab(el, view) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  currentView = view;
+  document.getElementById('view-select').value = view;
+  startAnim();
+}
+
+function switchView(view) {
+  currentView = view;
+  document.querySelectorAll('.tab').forEach(t =>
+    t.classList.toggle('active', !!t.getAttribute('onclick')?.includes("'" + view + "'"))
+  );
+  startAnim();
+}
+
+function switchScale(scale) { currentScale = scale; drawChart(); }
+
+function setStatus(s) {
+  document.getElementById('status-dot').className   = 'status-dot ' + s;
+  document.getElementById('status-text').textContent = s === 'running' ? 'Running…' : s === 'ready' ? 'Ready' : 'Idle';
+}
+
+/* ── Mouse hover ───────────────────────────────────────────────────── */
+
+document.getElementById('main-canvas').addEventListener('mousemove', e => {
+  const rect = e.currentTarget.getBoundingClientRect();
+  const usableW = rect.width - 56 - 30; // match PAD.left / PAD.right
+  hoverRatio = Math.max(0, Math.min(1, (e.clientX - rect.left - 56) / usableW));
+  drawChart();
+});
+
+document.getElementById('main-canvas').addEventListener('mouseleave', () => {
+  hoverRatio = null; drawChart();
+});
+
+/* ── Init ──────────────────────────────────────────────────────────── */
+
+window.addEventListener('load', () => {
+  document.getElementById('footer-date').textContent =
+    new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  // On window resize: invalidate stored size so resizeCanvas resets correctly
+  window.addEventListener('resize', () => { cvsW = 0; cvsH = 0; drawChart(); });
+  doRun();
+});
+</script>
+</body>
+</html>
